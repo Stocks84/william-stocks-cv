@@ -394,7 +394,6 @@ var motion = {
     icons: [],
     railFill: null,
     ended: true,
-    trapped: false,
     handoff: false,
     activeStage: false,
     ticking: false,
@@ -515,13 +514,27 @@ function settleName() {
     });
 }
 
+function setCvInert(on) {
+    var nodes = document.body.children;
+    for (var i = 0; i < nodes.length; i++) {
+        if (nodes[i].id === 'welcome') continue;
+        if (on) nodes[i].setAttribute('inert', '');
+        else nodes[i].removeAttribute('inert');
+    }
+}
+
+function releaseWelcomeDialog() {
+    motion.handoff = true;
+    if (motion.welcome) motion.welcome.removeAttribute('aria-modal');
+    setCvInert(false);
+}
+
 function endWelcome() {
     if (motion.ended) return;
     motion.ended = true;
-    motion.trapped = false;
     motion.handoff = true;
-    var focusInside = motion.welcome && motion.welcome.contains(document.activeElement);
     document.documentElement.classList.remove('welcome-open');
+    setCvInert(false);
     if (motion.welcome) {
         clearWelcomeMotion();
         motion.welcome.hidden = true;
@@ -530,9 +543,9 @@ function endWelcome() {
         motion.welcome.removeAttribute('role');
     }
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    if (focusInside) {
-        var heading = document.querySelector('header h1');
-        if (heading) heading.focus({ preventScroll: true });
+    var heading = document.querySelector('header h1');
+    if (heading) {
+        try { heading.focus({ preventScroll: true }); } catch (err) { heading.focus(); }
     }
     motion.lastDoc = -1;
     scheduleFrame();
@@ -540,9 +553,7 @@ function endWelcome() {
 
 function startHandoff() {
     if (motion.ended) return;
-    motion.handoff = true;
-    motion.trapped = false;
-    if (motion.welcome) motion.welcome.removeAttribute('aria-modal');
+    releaseWelcomeDialog();
     if (reducedMotion() || !motion.activeStage) {
         endWelcome();
         return;
@@ -560,14 +571,9 @@ function onWelcomeKey(e) {
         endWelcome();
         return;
     }
-    if ((e.key === 'Enter' || e.key === ' ') && !motion.handoff) {
+    if ((e.key === 'Enter' || e.key === ' ') && !motion.handoff && e.target === motion.btn) {
         e.preventDefault();
         startHandoff();
-        return;
-    }
-    if (e.key === 'Tab' && motion.trapped) {
-        e.preventDefault();
-        if (motion.btn) motion.btn.focus();
     }
 }
 
@@ -594,9 +600,9 @@ function initWelcome() {
 
     document.documentElement.classList.add('welcome-open');
     motion.ended = false;
-    motion.trapped = true;
     motion.handoff = false;
     motion.activeStage = !reducedMotion();
+    setCvInert(true);
     settleName();
     try { btn.focus({ preventScroll: true }); } catch (err) { btn.focus(); }
 
@@ -705,11 +711,7 @@ function runFrame() {
     writeRail(railRead);
 
     if (welcomeP === null) return;
-    if (welcomeP > 0.001 && !motion.handoff) {
-        motion.handoff = true;
-        motion.trapped = false;
-        motion.welcome.removeAttribute('aria-modal');
-    }
+    if (welcomeP > 0.001 && !motion.handoff) releaseWelcomeDialog();
     applyWelcome(welcomeP);
     if (welcomeP >= 0.99) endWelcome();
 }
